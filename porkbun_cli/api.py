@@ -20,32 +20,16 @@ class PorkbunClient:
         secretapikey: str,
         base_url: str = "https://api.porkbun.com/api/json/v3"
     ):
-        """Initialize Porkbun API client.
-
-        Args:
-            apikey: Porkbun API key
-            secretapikey: Porkbun secret API key
-            base_url: Base URL for API requests
-        """
         self.apikey = apikey
         self.secretapikey = secretapikey
         self.base_url = base_url.rstrip("/")
         self.session = requests.Session()
 
     def _build_payload(self, **kwargs) -> dict[str, Any]:
-        """Build request payload with credentials.
-
-        Args:
-            **kwargs: Additional payload parameters
-
-        Returns:
-            Dictionary with credentials and additional parameters
-        """
         payload = {
             "apikey": self.apikey,
             "secretapikey": self.secretapikey,
         }
-        # Filter out None values
         payload.update({k: v for k, v in kwargs.items() if v is not None})
         return payload
 
@@ -56,78 +40,92 @@ class PorkbunClient:
         payload: Optional[dict] = None,
         require_auth: bool = True
     ) -> dict[str, Any]:
-        """Make HTTP request to Porkbun API.
-
-        Args:
-            endpoint: API endpoint (without base URL)
-            method: HTTP method
-            payload: Request payload
-            require_auth: Whether to include authentication
-
-        Returns:
-            Response data as dictionary
-
-        Raises:
-            PorkbunAPIError: If API returns an error
-        """
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
+        headers: dict[str, str] = {}
+        json_payload: Optional[dict] = None
 
-        if require_auth and payload is None:
-            payload = self._build_payload()
-        elif require_auth and payload is not None:
-            payload = self._build_payload(**payload)
+        if method.upper() == "GET":
+            # GET endpoints use header-based auth
+            if require_auth:
+                headers = {
+                    "X-API-Key": self.apikey,
+                    "X-Secret-API-Key": self.secretapikey,
+                }
+            if payload:
+                # Pass any extra data as query params for GET
+                json_payload = payload
+        else:
+            if require_auth and payload is None:
+                json_payload = self._build_payload()
+            elif require_auth and payload is not None:
+                json_payload = self._build_payload(**payload)
+            else:
+                json_payload = payload
 
         try:
-            response = self.session.request(method, url, json=payload, timeout=30)
+            response = self.session.request(
+                method, url, json=json_payload, headers=headers, timeout=30
+            )
 
-            # Try to get error details from response body before raising
             try:
                 data = response.json()
             except ValueError:
-                # If response isn't JSON, raise the HTTP error
                 response.raise_for_status()
                 raise PorkbunAPIError("Invalid JSON response from API")
 
-            # Check HTTP status
             if not response.ok:
                 error_msg = data.get("message", str(response.reason))
                 raise PorkbunAPIError(f"HTTP {response.status_code}: {error_msg}")
 
-            # Check API status field
             if data.get("status") == "ERROR":
                 raise PorkbunAPIError(data.get("message", "Unknown error"))
 
             return data
 
         except RequestException as e:
-            # This catches connection errors, timeouts, etc.
             raise PorkbunAPIError(f"Request failed: {str(e)}")
         except PorkbunAPIError:
-            # Re-raise our own errors
             raise
         except Exception as e:
             raise PorkbunAPIError(f"Unexpected error: {str(e)}")
 
     # System Operations
+    def request_apikey(self, name: Optional[str] = None) -> dict[str, Any]:
+        """Initiate an API key authorization request.
+
+        Returns a requestToken and authUrl. The user must visit authUrl to approve.
+        """
+        payload: dict[str, Any] = {}
+        if name:
+            payload["name"] = name
+        return self._request("apikey/request", payload=payload or None, require_auth=False)
+
+    def retrieve_apikey(self, request_token: str) -> dict[str, Any]:
+        """Poll for API key approval. Status will be PENDING, SUCCESS, or ERROR."""
+        return self._request(
+            "apikey/retrieve",
+            payload={"requestToken": request_token},
+            require_auth=False,
+        )
+
     def ping(self) -> dict[str, Any]:
         """Test API connectivity and get IP address."""
         return self._request("ping")
 
-    def get_pricing(self) -> dict[str, Any]:
-        """Get pricing for all TLDs."""
-        return self._request("pricing/get", require_auth=False)
+    def get_ip(self) -> dict[str, Any]:
+        """Get caller IP address without authentication."""
+        return self._request("ip", require_auth=False)
+
+    def get_pricing(self, tlds: Optional[list[str]] = None) -> dict[str, Any]:
+        """Get pricing for all TLDs, or a specific subset."""
+        payload = {"tlds": tlds} if tlds else None
+        return self._request("pricing/get", payload=payload, require_auth=False)
 
     # Domain Operations
     def list_domains(
         self, start: Optional[int] = None, include_labels: bool = False
     ) -> dict[str, Any]:
-        """List all domains in account.
-
-        Args:
-            start: Starting position for pagination
-            include_labels: Include domain labels in response
-        """
-        payload = {}
+        payload: dict[str, Any] = {}
         if start is not None:
             payload["start"] = start
         if include_labels:
@@ -146,29 +144,49 @@ class PorkbunClient:
             cost: Cost in pennies (for confirmation)
             agree_to_terms: Must be True to proceed
         """
-        payload = {"cost": cost, "agreeToTerms": 1 if agree_to_terms else 0}
+        payload = {"cost": cost, "agreeToTerms": "yes" if agree_to_terms else "no"}
         return self._request(f"domain/create/{domain}", payload=payload)
+
+    def renew_domain(self, domain: str, cost: int) -> dict[str, Any]:
+        """Renew a domain registration.
+
+        Args:
+            domain: Domain name to renew
+            cost: Expected cost in pennies (for confirmation)
+        """
+        return self._request(f"domain/renew/{domain}", payload={"cost": cost})
+
+    def transfer_domain(self, domain: str, auth_code: str, cost: int) -> dict[str, Any]:
+        """Initiate an inbound domain transfer.
+
+        Args:
+            domain: Domain name to transfer
+            auth_code: EPP/transfer authorization code
+            cost: Expected cost in cents (for confirmation)
+        """
+        return self._request(
+            f"domain/transfer/{domain}",
+            payload={"authCode": auth_code, "cost": cost}
+        )
+
+    def get_transfer_status(self, domain: str) -> dict[str, Any]:
+        """Get the status of a pending inbound transfer."""
+        return self._request(f"domain/getTransfer/{domain}", method="GET")
+
+    def list_transfers(self) -> dict[str, Any]:
+        """List all active inbound domain transfers."""
+        return self._request("domain/listTransfers", method="GET")
 
     def get_nameservers(self, domain: str) -> dict[str, Any]:
         """Get nameservers for a domain."""
         return self._request(f"domain/getNs/{domain}")
 
     def update_nameservers(self, domain: str, nameservers: list[str]) -> dict[str, Any]:
-        """Update nameservers for a domain.
-
-        Args:
-            domain: Domain name
-            nameservers: List of nameserver hostnames
-        """
+        """Update nameservers for a domain."""
         return self._request(f"domain/updateNs/{domain}", payload={"ns": nameservers})
 
     def update_auto_renew(self, domain: str, status: bool) -> dict[str, Any]:
-        """Update auto-renewal status for a domain.
-
-        Args:
-            domain: Domain name
-            status: True to enable, False to disable
-        """
+        """Update auto-renewal status for a domain."""
         return self._request(
             f"domain/updateAutoRenew/{domain}",
             payload={"status": "on" if status else "off"}
@@ -188,16 +206,7 @@ class PorkbunClient:
         include_path: bool = False,
         wildcard: bool = False
     ) -> dict[str, Any]:
-        """Add URL forward for a domain.
-
-        Args:
-            domain: Domain name
-            subdomain: Subdomain (None for root)
-            location: Target URL
-            forward_type: "temporary" (302) or "permanent" (301)
-            include_path: Include request path in forward
-            wildcard: Enable wildcard forwarding
-        """
+        """Add URL forward for a domain."""
         payload = {
             "subdomain": subdomain or "",
             "location": location,
@@ -219,13 +228,7 @@ class PorkbunClient:
     def create_glue_record(
         self, domain: str, subdomain: str, ips: list[str]
     ) -> dict[str, Any]:
-        """Create glue record.
-
-        Args:
-            domain: Domain name
-            subdomain: Subdomain for glue record
-            ips: List of IP addresses
-        """
+        """Create glue record."""
         return self._request(
             f"domain/createGlue/{domain}/{subdomain}",
             payload={"ips": ips}
@@ -269,17 +272,7 @@ class PorkbunClient:
         prio: Optional[int] = None,
         notes: Optional[str] = None
     ) -> dict[str, Any]:
-        """Create DNS record.
-
-        Args:
-            domain: Domain name
-            record_type: Record type (A, AAAA, CNAME, MX, etc.)
-            content: Record content
-            name: Subdomain name (None for root)
-            ttl: Time to live in seconds
-            prio: Priority (for MX/SRV records)
-            notes: Notes for the record
-        """
+        """Create DNS record."""
         payload = {
             "type": record_type,
             "content": content,
@@ -356,24 +349,23 @@ class PorkbunClient:
         algorithm: int,
         digest_type: int,
         digest: str,
-        **kwargs
+        max_sig_life: Optional[int] = None,
+        key_data_flags: Optional[int] = None,
+        key_data_protocol: Optional[int] = None,
+        key_data_algo: Optional[int] = None,
+        key_data_pub_key: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Create DNSSEC record.
-
-        Args:
-            domain: Domain name
-            key_tag: Key tag
-            algorithm: Algorithm number
-            digest_type: Digest type
-            digest: Digest value
-            **kwargs: Additional optional parameters
-        """
-        payload = {
+        """Create DNSSEC record."""
+        payload: dict[str, Any] = {
             "keyTag": key_tag,
             "alg": algorithm,
             "digestType": digest_type,
             "digest": digest,
-            **kwargs
+            "maxSigLife": max_sig_life,
+            "keyDataFlags": key_data_flags,
+            "keyDataProtocol": key_data_protocol,
+            "keyDataAlgo": key_data_algo,
+            "keyDataPubKey": key_data_pub_key,
         }
         return self._request(f"dns/createDnssecRecord/{domain}", payload=payload)
 
@@ -385,3 +377,34 @@ class PorkbunClient:
     def get_ssl_bundle(self, domain: str) -> dict[str, Any]:
         """Get SSL certificate bundle for a domain."""
         return self._request(f"ssl/retrieve/{domain}")
+
+    # Email Hosting
+    def set_email_password(self, email_address: str, password: str) -> dict[str, Any]:
+        """Set email hosting password for an email address."""
+        return self._request(
+            "email/setPassword",
+            payload={"emailAddress": email_address, "password": password}
+        )
+
+    # Marketplace
+    def list_marketplace_domains(
+        self, start: int = 0, limit: int = 1000
+    ) -> dict[str, Any]:
+        """List domains listed on the Porkbun marketplace."""
+        return self._request("marketplace/getAll", payload={"start": start, "limit": limit})
+
+    # Account
+    def create_account_invite(
+        self, email: Optional[str] = None, return_url: Optional[str] = None
+    ) -> dict[str, Any]:
+        """Create an account registration invite link."""
+        payload: dict[str, Any] = {}
+        if email:
+            payload["email"] = email
+        if return_url:
+            payload["returnUrl"] = return_url
+        return self._request("account/invite", payload=payload)
+
+    def get_invite_status(self, token: str) -> dict[str, Any]:
+        """Check the status of an account registration invite."""
+        return self._request(f"account/inviteStatus?token={token}", method="GET")

@@ -35,24 +35,27 @@ def list_glue(domain: str):
 
     try:
         result = client.list_glue_records(domain)
-        glue_records = result.get("glue", [])
+        # API returns hosts as an array of [hostname, {v4, v6}] tuples
+        hosts = result.get("hosts", [])
 
-        if not glue_records:
+        if not hosts:
             print_info(f"No glue records found for '{domain}'")
             return
 
         table = create_table(
             f"Glue Records for {domain}",
-            ["Subdomain", "IP Addresses"]
+            ["Hostname", "IPv4", "IPv6"]
         )
 
-        for glue in glue_records:
-            subdomain = glue.get("subdomain", "N/A")
-            ips = ", ".join(glue.get("ips", []))
-            table.add_row(subdomain, ips)
+        for host_tuple in hosts:
+            hostname = host_tuple[0] if len(host_tuple) > 0 else "N/A"
+            ips = host_tuple[1] if len(host_tuple) > 1 else {}
+            v4 = ips.get("v4", "") if isinstance(ips, dict) else ""
+            v6 = ips.get("v6", "") if isinstance(ips, dict) else ""
+            table.add_row(hostname, v4 or "—", v6 or "—")
 
         console.print(table)
-        print_success(f"Found {len(glue_records)} glue record(s)")
+        print_success(f"Found {len(hosts)} glue record(s)")
 
     except PorkbunAPIError as e:
         print_error(f"API Error: {e}")

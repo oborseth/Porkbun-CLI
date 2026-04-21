@@ -73,17 +73,21 @@ def check_domain(domain: str):
 
     try:
         result = client.check_domain(domain)
+        response = result.get("response", {})
 
-        available = result.get("availability") == "available"
-        price_data = result.get("price", {})
+        available = response.get("avail") == "yes"
 
         if available:
-            registration = price_data.get("registration", 0)
-            renewal = price_data.get("renewal", 0)
+            price = response.get("price", "")
+            regular_price = response.get("regularPrice", "")
+            promo = response.get("firstYearPromo", False)
 
             print_success(f"Domain '{domain}' is available!")
-            print_info(f"Registration: {format_price(registration)}")
-            print_info(f"Renewal: {format_price(renewal)}")
+            if price:
+                label = "First year (promo)" if promo else "Registration"
+                print_info(f"{label}: ${price}")
+            if regular_price and promo:
+                print_info(f"Regular price: ${regular_price}")
         else:
             print_warning(f"Domain '{domain}' is not available")
 
@@ -101,7 +105,6 @@ def create_domain(
     """Register a new domain."""
     client = get_client()
 
-    # Prompt for cost if not provided
     if cost is None:
         print_info("Tip: Check cost with 'porkbun domain check <domain>' first")
         cost = prompt_int("Expected cost in pennies (e.g., 899 for $8.99)")
@@ -120,6 +123,133 @@ def create_domain(
 
         if "orderId" in result:
             print_info(f"Order ID: {result['orderId']}")
+        if "balance" in result:
+            print_info(f"Account balance: {format_price(result['balance'])}")
+
+    except PorkbunAPIError as e:
+        print_error(f"API Error: {e}")
+        raise typer.Exit(1)
+
+
+@app.command("renew")
+def renew_domain(
+    domain: str,
+    cost: Optional[int] = typer.Option(None, help="Expected renewal cost in pennies"),
+    yes: bool = typer.Option(True, "--yes/--no-yes", "-y", help="Skip confirmation (default: yes)")
+):
+    """Renew a domain registration."""
+    client = get_client()
+
+    if cost is None:
+        print_info("Tip: Check renewal cost with 'porkbun pricing --search <tld>'")
+        cost = prompt_int("Expected renewal cost in pennies (e.g., 899 for $8.99)")
+
+    if not yes:
+        if not confirm(f"Renew domain '{domain}' for {format_price(cost)}?", default=False):
+            print_info("Renewal cancelled")
+            return
+
+    try:
+        result = client.renew_domain(domain, cost)
+        print_success(f"Domain '{domain}' renewed successfully!")
+
+        if "expirationDate" in result:
+            print_info(f"New expiration: {result['expirationDate']}")
+        if "orderId" in result:
+            print_info(f"Order ID: {result['orderId']}")
+        if "balance" in result:
+            print_info(f"Account balance: {format_price(result['balance'])}")
+
+    except PorkbunAPIError as e:
+        print_error(f"API Error: {e}")
+        raise typer.Exit(1)
+
+
+@app.command("transfer")
+def transfer_domain(
+    domain: str,
+    auth_code: Optional[str] = typer.Option(None, "--auth-code", "-a", help="EPP/transfer authorization code"),
+    cost: Optional[int] = typer.Option(None, help="Expected transfer cost in cents"),
+    yes: bool = typer.Option(True, "--yes/--no-yes", "-y", help="Skip confirmation (default: yes)")
+):
+    """Initiate an inbound domain transfer."""
+    client = get_client()
+
+    if auth_code is None:
+        auth_code = prompt_string("EPP/transfer authorization code")
+
+    if cost is None:
+        cost = prompt_int("Expected transfer cost in cents (e.g., 899 for $8.99)")
+
+    if not yes:
+        if not confirm(f"Transfer domain '{domain}' for {format_price(cost)}?", default=False):
+            print_info("Transfer cancelled")
+            return
+
+    try:
+        result = client.transfer_domain(domain, auth_code, cost)
+        print_success(f"Transfer initiated for '{domain}'!")
+
+        if "transferId" in result:
+            print_info(f"Transfer ID: {result['transferId']}")
+        if "orderId" in result:
+            print_info(f"Order ID: {result['orderId']}")
+
+    except PorkbunAPIError as e:
+        print_error(f"API Error: {e}")
+        raise typer.Exit(1)
+
+
+@app.command("get-transfer")
+def get_transfer(domain: str):
+    """Get the status of a pending inbound domain transfer."""
+    client = get_client()
+
+    try:
+        result = client.get_transfer_status(domain)
+        transfer = result.get("transfer", {})
+
+        if not transfer:
+            print_info(f"No active transfer found for '{domain}'")
+            return
+
+        table = create_table(f"Transfer Status: {domain}", ["Field", "Value"])
+        table.add_row("Domain", transfer.get("domain", "N/A"))
+        table.add_row("Status", transfer.get("status", "N/A"))
+        table.add_row("Description", transfer.get("statusDescription", "N/A"))
+        table.add_row("Transfer Date", transfer.get("transferDate", "N/A"))
+        table.add_row("Order ID", str(transfer.get("orderId", "N/A")))
+        console.print(table)
+
+    except PorkbunAPIError as e:
+        print_error(f"API Error: {e}")
+        raise typer.Exit(1)
+
+
+@app.command("list-transfers")
+def list_transfers():
+    """List all active inbound domain transfers."""
+    client = get_client()
+
+    try:
+        result = client.list_transfers()
+        transfers = result.get("transfers", [])
+
+        if not transfers:
+            print_info("No active transfers found")
+            return
+
+        table = create_table("Active Transfers", ["Domain", "Status", "Description", "Transfer Date"])
+        for t in transfers:
+            table.add_row(
+                t.get("domain", "N/A"),
+                t.get("status", "N/A"),
+                t.get("statusDescription", "N/A"),
+                t.get("transferDate", "N/A"),
+            )
+
+        console.print(table)
+        print_success(f"Found {len(transfers)} active transfer(s)")
 
     except PorkbunAPIError as e:
         print_error(f"API Error: {e}")
@@ -179,7 +309,7 @@ def auto_renew(
     client = get_client()
 
     try:
-        result = client.update_auto_renew(domain, enable)
+        client.update_auto_renew(domain, enable)
         status = "enabled" if enable else "disabled"
         print_success(f"Auto-renewal {status} for '{domain}'")
 
