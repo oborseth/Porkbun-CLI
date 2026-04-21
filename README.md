@@ -9,13 +9,17 @@ A powerful, user-friendly command-line interface for managing domains and DNS re
 
 ## ✨ Features
 
-- 🌐 **Domain Management** - List, register, check availability, manage nameservers
+- 🌐 **Domain Management** - List, register, renew, transfer, check availability, manage nameservers
 - 📝 **DNS Records** - Full CRUD operations for all DNS record types (A, AAAA, CNAME, MX, TXT, SRV, etc.)
 - 🔀 **URL Forwarding** - Configure HTTP redirects (301/302) with wildcard support
 - 🔒 **SSL Certificates** - Retrieve and save SSL certificate bundles
 - 🛡️ **DNSSEC** - Manage DNSSEC records for enhanced security
 - 🔗 **Glue Records** - Create and manage nameserver glue records
 - 💰 **Pricing** - View current pricing for all TLDs
+- 🛒 **Marketplace** - Browse domains listed on the Porkbun marketplace
+- 📧 **Email Hosting** - Manage Porkbun-hosted email passwords
+- 👤 **Account** - Create registration invite links
+- 🔑 **API Key Setup** - Request and authorize a new API key entirely from the CLI
 - 🎨 **Beautiful Output** - Rich terminal formatting with tables, colors, and panels
 - 🔐 **Secure Configuration** - API credentials stored with restricted file permissions
 - ⚡ **Type Safe** - Full type hints and validation with Pydantic
@@ -47,15 +51,22 @@ pip install porkbun-cli
 
 ### 1. Get API Credentials
 
+**Option A — browser authorization (recommended for new setups):**
+
+```bash
+porkbun apikey request
+```
+
+This opens an authorization URL in your browser. After you approve it, the CLI saves your API key automatically and prompts for your secret key.
+
+**Option B — manual:**
+
 1. Log in to [Porkbun](https://porkbun.com)
 2. Go to [API Access](https://porkbun.com/account/api)
 3. Enable API access and copy your credentials
 
-### 2. Configure CLI
-
 ```bash
 porkbun config set
-# Or: python3 -m porkbun_cli.cli config set
 ```
 
 Enter your API key and secret when prompted. Your credentials will be securely stored in `~/.porkbun/config.json`.
@@ -100,6 +111,18 @@ porkbun domain check example.com
 
 # Register a domain (899 pennies = $8.99)
 porkbun domain create example.com --cost 899
+
+# Renew a domain
+porkbun domain renew example.com --cost 899
+
+# Initiate an inbound transfer
+porkbun domain transfer example.com --auth-code EPP_CODE --cost 899
+
+# Check transfer status
+porkbun domain get-transfer example.com
+
+# List all active transfers
+porkbun domain list-transfers
 
 # Get nameservers
 porkbun domain get-ns example.com
@@ -174,6 +197,33 @@ porkbun ssl get example.com
 porkbun ssl get example.com --save --output ./certs/
 ```
 
+### Email Hosting
+
+```bash
+# Set email hosting password
+porkbun email set-password user@example.com
+```
+
+### Marketplace
+
+```bash
+# Browse marketplace domains
+porkbun marketplace list
+
+# Filter by keyword
+porkbun marketplace list --search crypto
+```
+
+### Account
+
+```bash
+# Create a registration invite link
+porkbun account invite --email newuser@example.com
+
+# Check invite status
+porkbun account invite-status TOKEN
+```
+
 ### Additional Commands
 
 See full documentation:
@@ -186,7 +236,10 @@ See full documentation:
 ```
 porkbun
 ├── ping              # Test API connectivity
+├── ip                # Show your public IP (no credentials needed)
 ├── pricing           # View TLD pricing
+├── apikey            # API key management
+│   └── request      # Authorize a new API key via browser
 ├── config            # Manage configuration
 │   ├── set          # Set credentials
 │   ├── show         # Show config (masked)
@@ -195,6 +248,10 @@ porkbun
 │   ├── list         # List domains
 │   ├── check        # Check availability
 │   ├── create       # Register domain
+│   ├── renew        # Renew domain
+│   ├── transfer     # Initiate inbound transfer
+│   ├── get-transfer # Check transfer status
+│   ├── list-transfers # List active transfers
 │   ├── get-ns       # Get nameservers
 │   ├── update-ns    # Update nameservers
 │   └── auto-renew   # Manage auto-renewal
@@ -217,10 +274,17 @@ porkbun
 │   ├── create
 │   ├── update
 │   └── delete
-└── dnssec            # DNSSEC
-    ├── list
-    ├── create
-    └── delete
+├── dnssec            # DNSSEC
+│   ├── list
+│   ├── create
+│   └── delete
+├── email             # Email hosting
+│   └── set-password
+├── marketplace       # Porkbun marketplace
+│   └── list
+└── account           # Account management
+    ├── invite
+    └── invite-status
 ```
 
 ## 🔧 Configuration
