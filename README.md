@@ -19,7 +19,8 @@ Commands are generated from the same OpenAPI spec that produces
 ## Finding a command
 
 ```bash
-porkbun search "add an A record"      # plain language, no credentials needed
+porkbun commands "add an A record"      # plain language, no credentials needed
+porkbun commands "renew a domain"       # (porkbun search still works)
 porkbun dns                           # every command in a group
 porkbun dns create --help             # arguments and flags
 porkbun schema "dns create"           # method, path and body fields, as JSON
@@ -33,6 +34,20 @@ a pipe gets nothing but the result:
 ```bash
 porkbun dns retrieve example.com | jq '.records[] | select(.type=="A") | .content'
 ```
+
+Reading it yourself rather than piping it? `--table` lays the same result out
+for a person:
+
+```
+$ porkbun dns retrieve example.com --table
+ID         NAME                   TYPE   CONTENT                 TTL
+---------  ---------------------  -----  ----------------------  -----
+602748322  example.com            ALIAS  ss1-sixie.porkbun.com   600
+602748328  *.example.com          CNAME  ss1-sixie.porkbun.com   600
+```
+
+JSON stays the default everywhere, including in a terminal, so nothing has to
+change for scripts.
 
 A failed command exits non-zero and prints the API's error, including the
 `next_action` hint when there is one.
@@ -78,7 +93,7 @@ script or an agent only what it needs.
 Add this line to `AGENTS.md`, `CLAUDE.md` or your agent's instructions:
 
 > When working with Porkbun domains or DNS, use the `porkbun` CLI. Run
-> `porkbun search "<task>"` to find the command and `porkbun <command> --help`
+> `porkbun commands "<task>"` to find the command and `porkbun <command> --help`
 > for its flags. Use `--dry-run` before anything that writes.
 
 An agent that prefers a tool API instead can use the

@@ -11,9 +11,9 @@ import { COMMANDS, API_VERSION, type Command, type Field } from "./generated.js"
 import { loadCreds, saveCreds, configPath, MISSING_CREDS } from "./auth.js";
 import { call } from "./api.js";
 import { login } from "./login.js";
-import { result, note, fail } from "./out.js";
+import { result, note, fail, setTableMode } from "./out.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const UA = `porkbun-cli/${VERSION}`;
 
 // ─── argument parsing ────────────────────────────────────────────────────────
@@ -44,7 +44,7 @@ function groups(): string[] { return [...new Set(COMMANDS.map((c) => c.group))].
 function rootHelp(): void {
   note(`porkbun ${VERSION} — Porkbun from your terminal (API ${API_VERSION}, ${COMMANDS.length} commands)
 
-  Not sure of the command?  porkbun search "add an A record"
+  Not sure of the command?  porkbun commands "add an A record"
 
 USAGE
   porkbun <group> <command> [arguments] [--flags]
@@ -53,7 +53,8 @@ GROUPS
 ${groups().map((g) => `  ${g.padEnd(12)}${COMMANDS.filter((c) => c.group === g).length} commands`).join("\n")}
 
 OTHER
-  porkbun search "<task>"     find a command from a plain-language description
+  porkbun commands "<task>"  find a command from a plain-language description
+                             (porkbun search also works; for domains use domain check)
   porkbun schema <command>    the method, path, arguments and body fields
   porkbun login               get a key pair: approve it in your browser
   porkbun auth login          store a pair you already have (from the environment)
@@ -65,6 +66,7 @@ EVERY COMMAND
   --force       skip the confirmation prompt on a destructive or paid command
   --json-body   raw JSON object merged into the request body, for fields with
                 no flag of their own
+  --table       lay the result out for a person instead of printing JSON
 
   Results go to stdout; notes, prompts and errors go to stderr, so a pipe gets
   nothing but the JSON.
@@ -125,8 +127,16 @@ const SYNONYMS: Record<string, string[]> = {
 const STOP = new Set(["a", "an", "the", "my", "for", "to", "of", "in", "on", "at", "and", "or", "is", "it", "me", "do", "how", "i", "with", "from", "that", "this"]);
 
 function search(q: string): void {
-  const words = q.toLowerCase().split(/[^a-z0-9*]+/).filter((t) => t && !STOP.has(t));
-  if (!words.length) fail('usage: porkbun search "add an A record"');
+  const query = q.trim();
+  // `porkbun search example.com` is almost certainly someone asking whether a
+  // domain is available, not someone looking for a command.
+  if (/^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)+$/i.test(query)) {
+    note(`"${query}" looks like a domain name. To check availability:\n\n    porkbun domain check ${query}\n\nTo find a command, describe the task: porkbun commands "add an A record"`);
+    process.exit(1);
+  }
+
+  const words = query.toLowerCase().split(/[^a-z0-9*]+/).filter((t) => t && !STOP.has(t));
+  if (!words.length) fail('usage: porkbun commands "add an A record"');
 
   const scored = COMMANDS.map((c) => {
     const name = c.name.toLowerCase();
@@ -274,11 +284,16 @@ async function main(): Promise<void> {
   const p = parseArgs(argv);
   const [a, b] = p.positional;
 
+  setTableMode(truthy(p.flags.table));
+
   if (truthy(p.flags.version) || a === "version") { result({ cli: VERSION, api: API_VERSION, commands: COMMANDS.length }); return; }
   if (!a || ((truthy(p.flags.help) || truthy(p.flags.h)) && !b)) { if (!a) rootHelp(); else if (groups().includes(a)) groupHelp(a); else rootHelp(); return; }
 
   if (a === "help") { if (b && groups().includes(b)) groupHelp(b); else rootHelp(); return; }
-  if (a === "search") { search(p.positional.slice(1).join(" ")); return; }
+  // "commands" rather than "search": people reasonably expect `porkbun search`
+  // to look up a DOMAIN. `search` still works, and a query that looks like a
+  // domain name is answered with the command they actually wanted.
+  if (a === "commands" || a === "search") { search(p.positional.slice(1).join(" ")); return; }
   if (a === "schema") { schema(p.positional.slice(1).join(" ")); return; }
 
   // `porkbun login` is the front door: it asks the API for a key pair and waits

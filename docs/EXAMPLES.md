@@ -1,6 +1,6 @@
 # Examples
 
-Every command below is real; run `porkbun search "<task>"` when you need one
+Every command below is real; run `porkbun commands "<task>"` when you need one
 that isn't here. Results go to stdout as JSON, so `jq` works throughout.
 
 ## Setting up
@@ -99,6 +99,8 @@ porkbun pricing get | jq '.pricing.com'
 
 - stdout is only ever the result; notes and errors go to stderr, so
   `porkbun ... 2>/dev/null | jq` is safe.
+- `--table` prints the same result laid out for a person instead of as JSON.
+  Handy for `dns retrieve`, `domain list` and anything else that returns rows.
 - A failure exits non-zero and prints the API's `code`, `message` and
   `next_action.hint` to stderr.
 - `--dry-run` before anything that writes. Where the API supports it the server
