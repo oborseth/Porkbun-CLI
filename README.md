@@ -50,7 +50,23 @@ JSON stays the default everywhere, including in a terminal, so nothing has to
 change for scripts.
 
 A failed command exits non-zero and prints the API's error, including the
-`next_action` hint when there is one.
+`next_action` hint when there is one. Where there is one obvious next step you
+get the command rather than the paragraph:
+
+```
+$ porkbun domain create example.com --cost 1181 --agreeToTerms yes
+INSUFFICIENT_FUNDS: Insufficient account credit.
+  Short by $8.81 (balance $3.00, cost $11.81).
+  A payment method is saved on this account. To charge it and continue:
+
+      porkbun account topup-credit --amount 881
+
+  That charges the card on file, so be sure the account holder expects it.
+  Then run the same command again.
+```
+
+The full JSON envelope, `next_action` included, still goes to stdout, so
+scripts and agents see exactly what they saw before.
 
 ## Not changing anything by accident
 
