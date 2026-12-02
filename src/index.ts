@@ -14,7 +14,7 @@ import { login } from "./login.js";
 import { maybeNoteUpdate } from "./update.js";
 import { result, note, fail, setTableMode } from "./out.js";
 
-const VERSION = "0.2.1";
+const VERSION = "0.3.0";
 const PKG = "@porkbunllc/cli";
 const UA = `porkbun-cli/${VERSION}`;
 
@@ -272,12 +272,53 @@ async function run(c: Command, p: Parsed): Promise<never> {
   // whole envelope on stdout so a script keeps the error code and the hint.
   if (j?.status === "ERROR" || res.status >= 400) {
     result(j);
-    const hint = j?.next_action?.hint ? `\n  ${j.next_action.hint}` : "";
+    const hint = recovery(j) ?? (j?.next_action?.hint ? `\n  ${j.next_action.hint}` : "");
     note(`${j?.code ? j.code + ": " : ""}${j?.message || "HTTP " + res.status}${hint}${res.requestId ? `\n  requestId ${res.requestId}` : ""}`);
     process.exit(1);
   }
   result(j);
   process.exit(0);
+}
+
+
+/**
+ * Some failures have a single obvious next command. The API already returns the
+ * facts (shortfall, whether a card is on file, how much would cover the order);
+ * the hint carrying them is written for an agent reading JSON, so a person at a
+ * terminal gets a paragraph where a command would do.
+ *
+ * Running out of credit mid-purchase is the one that matters: it is the step
+ * where a registrar feels clumsy next to one holding a card on file.
+ */
+function recovery(j: any): string | null {
+  if (j?.code !== "INSUFFICIENT_FUNDS") return null;
+
+  const money = (c: unknown) => (typeof c === "number" ? "$" + (c / 100).toFixed(2) : null);
+  const cover = typeof j.topUpAmountToCover === "number" ? j.topUpAmountToCover : null;
+  const lines: string[] = [];
+
+  const short = money(j.shortfall);
+  if (short) {
+    const detail = money(j.balance) ? " (balance " + money(j.balance) + ", cost " + money(j.cost) + ")" : "";
+    lines.push("  Short by " + short + detail + ".");
+  }
+
+  if (j.topUpAvailable && cover) {
+    lines.push("  A payment method is saved on this account. To charge it and continue:");
+    lines.push("");
+    lines.push("      porkbun account topup-credit --amount " + cover);
+    lines.push("");
+    lines.push("  That charges the card on file, so be sure the account holder expects it.");
+  } else if (j.topUpAvailable) {
+    lines.push("  A payment method is saved: porkbun account topup-credit --amount <cents>");
+  } else {
+    lines.push("  No payment method is saved, so credit has to come from elsewhere:");
+    lines.push("      porkbun account topup-mpp      the account holder's card, paid by an agent wallet");
+    lines.push("      porkbun account topup-crypto   USDC over x402, or a link they can pay");
+    lines.push("      or add credit at https://porkbun.com/account/credit");
+  }
+  lines.push("  Then run the same command again.");
+  return "\n" + lines.join("\n");
 }
 
 // ─── entry ───────────────────────────────────────────────────────────────────
