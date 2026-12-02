@@ -1,388 +1,92 @@
 # Porkbun CLI
 
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-
-A powerful, user-friendly command-line interface for managing domains and DNS records through the [Porkbun API](https://porkbun.com/api/json/v3/documentation).
-
-## ✨ Features
-
-- 🌐 **Domain Management** - List, register, renew, transfer, check availability, manage nameservers
-- 📝 **DNS Records** - Full CRUD operations for all DNS record types (A, AAAA, CNAME, MX, TXT, SRV, etc.)
-- 🔀 **URL Forwarding** - Configure HTTP redirects (301/302) with wildcard support
-- 🔒 **SSL Certificates** - Retrieve and save SSL certificate bundles
-- 🛡️ **DNSSEC** - Manage DNSSEC records for enhanced security
-- 🔗 **Glue Records** - Create and manage nameserver glue records
-- 💰 **Pricing** - View current pricing for all TLDs
-- 🛒 **Marketplace** - Browse domains listed on the Porkbun marketplace
-- 📧 **Email Hosting** - Manage Porkbun-hosted email passwords
-- 👤 **Account** - Create registration invite links
-- 🔑 **API Key Setup** - Request and authorize a new API key entirely from the CLI
-- 🎨 **Beautiful Output** - Rich terminal formatting with tables, colors, and panels
-- 🔐 **Secure Configuration** - API credentials stored with restricted file permissions
-- ⚡ **Type Safe** - Full type hints and validation with Pydantic
-- 🚀 **Easy to Use** - Intuitive command structure with helpful error messages
-
-## 📦 Installation
-
-### From Source (Development)
+The official command-line interface for [Porkbun](https://porkbun.com): domains,
+DNS, SSL, email and hosting from your terminal, your scripts, or a coding agent.
 
 ```bash
-git clone https://github.com/yourusername/porkbun-cli.git
-cd porkbun-cli
+npm install --global @porkbunllc/cli
 
-# Create virtual environment (recommended)
-python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+export PORKBUN_API_KEY=pk1_...
+export PORKBUN_SECRET_API_KEY=sk1_...
 
-# Install
-pip install -e .
+porkbun dns retrieve example.com
+porkbun dns create example.com --type A --name www --content 192.0.2.1
+porkbun domain check-domain example.com
 ```
 
-### From PyPI (Coming Soon)
+Commands are generated from the same OpenAPI spec that produces
+[the docs](https://porkbun.com/api/json/v3/documentation) and the
+[MCP server](https://porkbun.com/mcp), so the three cannot drift apart.
+
+## Finding a command
 
 ```bash
-pip install porkbun-cli
+porkbun search "add an A record"      # plain language, no credentials needed
+porkbun dns                           # every command in a group
+porkbun dns create --help             # arguments and flags
+porkbun schema "dns create"           # method, path and body fields, as JSON
 ```
 
-## 🚀 Quick Start
+## Output
 
-### 1. Get API Credentials
-
-**Option A — browser authorization (recommended for new setups):**
+Results go to **stdout** as JSON. Notes, prompts and errors go to **stderr**, so
+a pipe gets nothing but the result:
 
 ```bash
-porkbun apikey request
+porkbun dns retrieve example.com | jq '.records[] | select(.type=="A") | .content'
 ```
 
-This opens an authorization URL in your browser. After you approve it, the CLI saves your API key automatically and prompts for your secret key.
+A failed command exits non-zero and prints the API's error, including the
+`next_action` hint when there is one.
 
-**Option B — manual:**
+## Not changing anything by accident
 
-1. Log in to [Porkbun](https://porkbun.com)
-2. Go to [API Access](https://porkbun.com/account/api)
-3. Enable API access and copy your credentials
+`--dry-run` validates without changing anything. Most writes are checked by the
+API itself and come back with `wouldSucceed`; where the API has no dry run, the
+request is printed instead of sent.
 
 ```bash
-porkbun config set
+porkbun dns create example.com --type A --name www --content 192.0.2.1 --dry-run
 ```
 
-Enter your API key and secret when prompted. Your credentials will be securely stored in `~/.porkbun/config.json`.
+Commands that spend money or destroy something prompt first, and the default
+answer is no. With no terminal to prompt (CI, an unattended agent) they refuse
+and exit 1 unless you pass `--force`.
 
-### 3. Test Connection
+Sandbox keys (`pk1_sb_...`) work everywhere and touch nothing real: get one
+instantly from `POST /apikey/request` with `{"sandbox": true}`, no signup.
 
-```bash
-porkbun ping
-```
+## Credentials
 
-You should see: `✓ API connection successful!`
+`PORKBUN_API_KEY` and `PORKBUN_SECRET_API_KEY`, or `porkbun auth login` to store
+them in `~/.config/porkbun/config.json` (mode 0600). Keys are deliberately not
+accepted as flags: command arguments show up in `ps` and in shell history.
 
-### 4. Start Managing Domains
+Create keys at <https://porkbun.com/account/api>. Keys can be scoped, so give a
+script or an agent only what it needs.
 
-```bash
-# List your domains
-porkbun domain list
+## Coding agents
 
-# Check domain availability
-porkbun domain check awesome-domain.com
+Add this line to `AGENTS.md`, `CLAUDE.md` or your agent's instructions:
 
-# List DNS records
-porkbun dns list example.com
+> When working with Porkbun domains or DNS, use the `porkbun` CLI. Run
+> `porkbun search "<task>"` to find the command and `porkbun <command> --help`
+> for its flags. Use `--dry-run` before anything that writes.
 
-# Create a DNS record
-porkbun dns create example.com --type A --name www --content 192.0.2.1 --ttl 600
+An agent that prefers a tool API instead can use the
+[Porkbun MCP server](https://porkbun.com/mcp); it is the same API underneath.
 
-# View pricing
-porkbun pricing --search dev
-```
+## History
 
-## 📖 Usage
+Versions before 0.1.0 were a hand-written Python CLI. It covered 11 of the
+API's 20 areas and had drifted roughly 70 endpoints behind by the time it was
+replaced, which is the argument for generating commands from the spec rather
+than writing them. That tree is preserved at the `python-legacy` tag and was
+never published to PyPI.
 
-### Domain Management
+Note that `porkbun-cli` on PyPI belongs to a third party and is not ours. The
+official package is `@porkbunllc/cli` on npm.
 
-```bash
-# List all domains
-porkbun domain list
+## Licence
 
-# Check if domain is available
-porkbun domain check example.com
-
-# Register a domain (899 pennies = $8.99)
-porkbun domain create example.com --cost 899
-
-# Renew a domain
-porkbun domain renew example.com --cost 899
-
-# Initiate an inbound transfer
-porkbun domain transfer example.com --auth-code EPP_CODE --cost 899
-
-# Check transfer status
-porkbun domain get-transfer example.com
-
-# List all active transfers
-porkbun domain list-transfers
-
-# Get nameservers
-porkbun domain get-ns example.com
-
-# Update nameservers
-porkbun domain update-ns example.com ns1.example.com ns2.example.com
-
-# Enable auto-renewal
-porkbun domain auto-renew example.com --enable
-```
-
-### DNS Management
-
-```bash
-# List all DNS records
-porkbun dns list example.com
-
-# Create A record
-porkbun dns create example.com \
-  --type A \
-  --name www \
-  --content 192.0.2.1 \
-  --ttl 600
-
-# Create MX record
-porkbun dns create example.com \
-  --type MX \
-  --content mail.example.com \
-  --priority 10
-
-# Edit record
-porkbun dns edit example.com RECORD_ID \
-  --type A \
-  --content 192.0.2.2
-
-# Delete record
-porkbun dns delete example.com RECORD_ID --yes
-
-# List records by type
-porkbun dns list-by-type example.com A www
-```
-
-### URL Forwarding
-
-```bash
-# List forwards
-porkbun forward list example.com
-
-# Add permanent redirect (301)
-porkbun forward add example.com \
-  --subdomain www \
-  --location https://example.com \
-  --type permanent
-
-# Add with wildcard
-porkbun forward add example.com \
-  --location https://example.com \
-  --type permanent \
-  --wildcard
-
-# Delete forward
-porkbun forward delete example.com FORWARD_ID
-```
-
-### SSL Certificates
-
-```bash
-# View certificate
-porkbun ssl get example.com
-
-# Save to files
-porkbun ssl get example.com --save --output ./certs/
-```
-
-### Email Hosting
-
-```bash
-# Set email hosting password
-porkbun email set-password user@example.com
-```
-
-### Marketplace
-
-```bash
-# Browse marketplace domains
-porkbun marketplace list
-
-# Filter by keyword
-porkbun marketplace list --search crypto
-```
-
-### Account
-
-```bash
-# Create a registration invite link
-porkbun account invite --email newuser@example.com
-
-# Check invite status
-porkbun account invite-status TOKEN
-```
-
-### Additional Commands
-
-See full documentation:
-- [Quick Start Guide](QUICKSTART.md) - Get started in 5 minutes
-- [Examples](EXAMPLES.md) - Comprehensive usage examples and workflows
-- [Contributing](CONTRIBUTING.md) - Development guide
-
-## 🎨 Command Structure
-
-```
-porkbun
-├── ping              # Test API connectivity
-├── ip                # Show your public IP (no credentials needed)
-├── pricing           # View TLD pricing
-├── apikey            # API key management
-│   └── request      # Authorize a new API key via browser
-├── config            # Manage configuration
-│   ├── set          # Set credentials
-│   ├── show         # Show config (masked)
-│   └── path         # Show config file path
-├── domain            # Domain management
-│   ├── list         # List domains
-│   ├── check        # Check availability
-│   ├── create       # Register domain
-│   ├── renew        # Renew domain
-│   ├── transfer     # Initiate inbound transfer
-│   ├── get-transfer # Check transfer status
-│   ├── list-transfers # List active transfers
-│   ├── get-ns       # Get nameservers
-│   ├── update-ns    # Update nameservers
-│   └── auto-renew   # Manage auto-renewal
-├── dns               # DNS records
-│   ├── list         # List all records
-│   ├── get          # Get specific record
-│   ├── create       # Create record
-│   ├── edit         # Edit record
-│   ├── delete       # Delete record
-│   ├── list-by-type # Filter by type
-│   └── delete-by-type
-├── forward           # URL forwarding
-│   ├── list
-│   ├── add
-│   └── delete
-├── ssl               # SSL certificates
-│   └── get
-├── glue              # Glue records
-│   ├── list
-│   ├── create
-│   ├── update
-│   └── delete
-├── dnssec            # DNSSEC
-│   ├── list
-│   ├── create
-│   └── delete
-├── email             # Email hosting
-│   └── set-password
-├── marketplace       # Porkbun marketplace
-│   └── list
-└── account           # Account management
-    ├── invite
-    └── invite-status
-```
-
-## 🔧 Configuration
-
-Configuration is stored in `~/.porkbun/config.json` with restricted permissions (0600).
-
-```bash
-# Set credentials interactively
-porkbun config set
-
-# Set credentials directly
-porkbun config set --apikey pk_xxx --secret sk_xxx
-
-# View configuration (credentials masked)
-porkbun config show
-
-# Show config file path
-porkbun config path
-```
-
-## 🛠️ Development
-
-### Setup
-
-```bash
-# Clone repository
-git clone https://github.com/yourusername/porkbun-cli.git
-cd porkbun-cli
-
-# Create virtual environment
-python3 -m venv venv
-source venv/bin/activate
-
-# Install in development mode
-pip install -e .
-
-# Install dev dependencies
-pip install -r requirements-dev.txt
-```
-
-### Testing
-
-```bash
-# Run tests
-pytest
-
-# With coverage
-pytest --cov=porkbun_cli
-
-# Type checking
-mypy porkbun_cli/
-
-# Linting
-flake8 porkbun_cli/
-
-# Format code
-black porkbun_cli/
-```
-
-## 📚 Documentation
-
-- **[Quick Start Guide](QUICKSTART.md)** - Get up and running in 5 minutes
-- **[Examples](EXAMPLES.md)** - Real-world usage examples and workflows
-- **[Contributing Guide](CONTRIBUTING.md)** - How to contribute to the project
-- **[Project Summary](PROJECT_SUMMARY.md)** - Technical architecture overview
-- **[API Documentation](https://porkbun.com/api/json/v3/documentation)** - Official Porkbun API docs
-
-## 🤝 Contributing
-
-Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- Built with [Typer](https://typer.tiangolo.com/) and [Rich](https://rich.readthedocs.io/)
-- Inspired by the excellent UX of [Claude Code](https://claude.com/claude-code)
-- Powered by the [Porkbun API](https://porkbun.com/api/json/v3/documentation)
-
-## 📧 Support
-
-- 🐛 Report bugs via [GitHub Issues](https://github.com/yourusername/porkbun-cli/issues)
-- 💡 Request features via [GitHub Issues](https://github.com/yourusername/porkbun-cli/issues)
-- 📖 Read the [documentation](QUICKSTART.md)
-- 🌐 Visit [Porkbun Support](https://porkbun.com/support)
-
-## ⭐ Star History
-
-If you find this project useful, please consider giving it a star on GitHub!
-
----
-
-**Made with ❤️ for the domain management community**
+MIT. Porkbun LLC.

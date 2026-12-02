@@ -1,0 +1,20 @@
+{
+  "name": "@porkbunllc/cli",
+  "version": "0.1.0",
+  "description": "Official Porkbun CLI: domains, DNS, SSL, email and hosting from your terminal or a coding agent.",
+  "type": "module",
+  "bin": { "porkbun": "dist/index.js" },
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "build": "npm run generate && tsc && chmod +x dist/index.js",
+    "prepublishOnly": "rm -rf dist && npm run build"
+  },
+  "keywords": ["porkbun", "domains", "dns", "cli", "registrar", "agents"],
+  "author": "Porkbun LLC",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/oborseth/porkbun-cli.git" },
+  "homepage": "https://porkbun.com/cli",
+  "devDependencies": { "@types/node": "^22.10.2", "typescript": "^5.7.2" }
+}
