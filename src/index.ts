@@ -10,6 +10,7 @@ import { createInterface } from "node:readline";
 import { COMMANDS, API_VERSION, type Command, type Field } from "./generated.js";
 import { loadCreds, saveCreds, configPath, MISSING_CREDS } from "./auth.js";
 import { call } from "./api.js";
+import { login } from "./login.js";
 import { result, note, fail } from "./out.js";
 
 const VERSION = "0.1.0";
@@ -54,7 +55,8 @@ ${groups().map((g) => `  ${g.padEnd(12)}${COMMANDS.filter((c) => c.group === g).
 OTHER
   porkbun search "<task>"     find a command from a plain-language description
   porkbun schema <command>    the method, path, arguments and body fields
-  porkbun auth login          store an API key pair
+  porkbun login               get a key pair: approve it in your browser
+  porkbun auth login          store a pair you already have (from the environment)
   porkbun auth status         check the stored credentials
 
 EVERY COMMAND
@@ -279,10 +281,18 @@ async function main(): Promise<void> {
   if (a === "search") { search(p.positional.slice(1).join(" ")); return; }
   if (a === "schema") { schema(p.positional.slice(1).join(" ")); return; }
 
+  // `porkbun login` is the front door: it asks the API for a key pair and waits
+  // for the account holder to approve it in a browser. `auth login` keeps
+  // working for the case where you already hold a pair in the environment.
+  if (a === "login" || (a === "auth" && b === "login" && !process.env.PORKBUN_API_KEY)) {
+    await login({ name: typeof p.flags.name === "string" ? p.flags.name : undefined, json: truthy(p.flags.json), userAgent: UA });
+    return;
+  }
+
   if (a === "auth") {
     if (b === "login") {
       const key = process.env.PORKBUN_API_KEY, secret = process.env.PORKBUN_SECRET_API_KEY;
-      if (!key || !secret) fail("Set PORKBUN_API_KEY and PORKBUN_SECRET_API_KEY, then run `porkbun auth login` to store them.\n  Keys are not accepted as flags: arguments are visible in ps and shell history.");
+      if (!key || !secret) fail("Set PORKBUN_API_KEY and PORKBUN_SECRET_API_KEY, then run `porkbun auth login` to store them,\n  or run `porkbun login` to approve a new key pair in your browser.");
       const where = saveCreds({ apikey: key, secretapikey: secret });
       note(`Saved to ${where} (mode 0600).`);
       return;

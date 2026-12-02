@@ -6,11 +6,16 @@ that isn't here. Results go to stdout as JSON, so `jq` works throughout.
 ## Setting up
 
 ```bash
+porkbun login          # prints a link; approve it while signed in to Porkbun
+porkbun auth status    # confirms the key works and names the account
+```
+
+The pair is stored in `~/.config/porkbun/config.json` at mode 0600 and never
+printed. For CI, skip the browser entirely:
+
+```bash
 export PORKBUN_API_KEY=pk1_...
 export PORKBUN_SECRET_API_KEY=sk1_...
-
-porkbun auth login     # store them in ~/.config/porkbun/config.json (0600)
-porkbun auth status    # confirms the key works and names the account
 ```
 
 Want to try everything first? A sandbox key pair is free and instant, needs no

@@ -5,9 +5,7 @@ DNS, SSL, email and hosting from your terminal, your scripts, or a coding agent.
 
 ```bash
 npm install --global @porkbunllc/cli
-
-export PORKBUN_API_KEY=pk1_...
-export PORKBUN_SECRET_API_KEY=sk1_...
+porkbun login          # approve it in your browser; no copying keys around
 
 porkbun dns retrieve example.com
 porkbun dns create example.com --type A --name www --content 192.0.2.1
@@ -58,9 +56,19 @@ instantly from `POST /apikey/request` with `{"sandbox": true}`, no signup.
 
 ## Credentials
 
-`PORKBUN_API_KEY` and `PORKBUN_SECRET_API_KEY`, or `porkbun auth login` to store
-them in `~/.config/porkbun/config.json` (mode 0600). Keys are deliberately not
-accepted as flags: command arguments show up in `ps` and in shell history.
+`porkbun login` asks the API for a key pair, prints a link to approve while
+signed in to Porkbun, and stores the pair in `~/.config/porkbun/config.json`
+(mode 0600) once you do. The approval is bound to that one run with PKCE
+(RFC 7636): the verifier never leaves your machine, so an intercepted request
+token is useless to anyone else. The pair is never printed.
+
+For CI and unattended agents, set `PORKBUN_API_KEY` and
+`PORKBUN_SECRET_API_KEY` instead; the environment always wins over the stored
+file. `porkbun auth login` saves a pair you already have in the environment, and
+`porkbun auth status` checks whichever is in effect.
+
+Keys are deliberately not accepted as flags: command arguments show up in `ps`
+and in shell history.
 
 Create keys at <https://porkbun.com/account/api>. Keys can be scoped, so give a
 script or an agent only what it needs.
