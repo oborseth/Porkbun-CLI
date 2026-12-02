@@ -11,9 +11,11 @@ import { COMMANDS, API_VERSION, type Command, type Field } from "./generated.js"
 import { loadCreds, saveCreds, configPath, MISSING_CREDS } from "./auth.js";
 import { call } from "./api.js";
 import { login } from "./login.js";
+import { maybeNoteUpdate } from "./update.js";
 import { result, note, fail, setTableMode } from "./out.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
+const PKG = "@porkbunllc/cli";
 const UA = `porkbun-cli/${VERSION}`;
 
 // ─── argument parsing ────────────────────────────────────────────────────────
@@ -341,4 +343,8 @@ async function main(): Promise<void> {
   process.exit(1);
 }
 
-main().catch((e) => fail(e?.message || String(e)));
+// The notice runs after the command, so it can never delay or break the work,
+// and a failed command still exits with its own status.
+main()
+  .then(() => maybeNoteUpdate(VERSION, PKG).catch(() => {}))
+  .catch((e) => fail(e?.message || String(e)));

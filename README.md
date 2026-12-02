@@ -88,13 +88,33 @@ and in shell history.
 Create keys at <https://porkbun.com/account/api>. Keys can be scoped, so give a
 script or an agent only what it needs.
 
+## Staying current
+
+Commands are generated from the API, so an old install does not merely miss a
+flag: it offers an older command set, and a command that exists on the API
+comes back as `unknown command`. On a terminal the CLI checks once a day and
+prints a single line to stderr when a newer version exists
+(`PORKBUN_NO_UPDATE_CHECK=1` silences it; scripts, pipes and CI never see it).
+
+```bash
+npm install --global @porkbunllc/cli@latest
+```
+
+**Agents and CI should prefer `npx`**, which always runs the current command
+set with nothing installed:
+
+```bash
+npx -y @porkbunllc/cli@latest dns retrieve example.com
+```
+
 ## Coding agents
 
 Add this line to `AGENTS.md`, `CLAUDE.md` or your agent's instructions:
 
-> When working with Porkbun domains or DNS, use the `porkbun` CLI. Run
-> `porkbun commands "<task>"` to find the command and `porkbun <command> --help`
-> for its flags. Use `--dry-run` before anything that writes.
+> When working with Porkbun domains or DNS, use the Porkbun CLI, running it as
+> `npx -y @porkbunllc/cli@latest <command>` so the command set is current. Run
+> `npx -y @porkbunllc/cli@latest commands "<task>"` to find the command and
+> `--help` for its flags. Use `--dry-run` before anything that writes.
 
 An agent that prefers a tool API instead can use the
 [Porkbun MCP server](https://porkbun.com/mcp); it is the same API underneath.

@@ -1,6 +1,6 @@
 {
   "name": "@porkbunllc/cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Official Porkbun CLI: domains, DNS, SSL, email and hosting from your terminal or a coding agent.",
   "type": "module",
   "bin": { "porkbun": "dist/index.js" },
