@@ -14,7 +14,7 @@ import { login } from "./login.js";
 import { maybeNoteUpdate } from "./update.js";
 import { result, note, fail, setTableMode } from "./out.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 const PKG = "@porkbunllc/cli";
 const UA = `porkbun-cli/${VERSION}`;
 
@@ -228,6 +228,16 @@ async function run(c: Command, p: Parsed): Promise<never> {
       const n = Number(v);
       if (!Number.isFinite(n)) fail(`--${f.name} must be a number, got "${String(v)}"`);
       body[f.name] = n;
+    } else if (f.type === "array") {
+      // JSON ('["a.com","b.com"]') or a plain comma list (a.com,b.com).
+      const raw = String(v).trim();
+      if (raw.startsWith("[")) {
+        try { body[f.name] = JSON.parse(raw); }
+        catch (e: any) { fail(`--${f.name} is not a valid JSON array: ${e.message}`); }
+      } else body[f.name] = raw.split(",").map((x) => x.trim()).filter((x) => x !== "");
+    } else if (f.type === "object") {
+      try { body[f.name] = JSON.parse(String(v)); }
+      catch (e: any) { fail(`--${f.name} must be a JSON object: ${e.message}`); }
     } else body[f.name] = String(v);
   }
   if (p.flags["json-body"] && typeof p.flags["json-body"] === "string") {

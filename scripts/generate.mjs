@@ -30,6 +30,19 @@ function deref(node) {
     const name = node.$ref.split("/").pop();
     return deref(spec.components?.schemas?.[name] ?? {});
   }
+  // "Auth fields plus this endpoint's own" is written as allOf: [AuthRequest, {own fields}].
+  // Merge the parts, or every such endpoint loses its own fields (hosting delete lost
+  // `confirm` and could never succeed).
+  if (Array.isArray(node.allOf)) {
+    const merged = { type: "object", properties: {}, required: [] };
+    for (const part of node.allOf.map(deref)) {
+      Object.assign(merged.properties, part?.properties || {});
+      merged.required.push(...(part?.required || []));
+    }
+    Object.assign(merged.properties, node.properties || {});
+    merged.required.push(...(node.required || []));
+    return merged;
+  }
   return node;
 }
 
