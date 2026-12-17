@@ -14,7 +14,7 @@ import { login } from "./login.js";
 import { maybeNoteUpdate } from "./update.js";
 import { result, note, fail, setTableMode } from "./out.js";
 
-const VERSION = "0.3.1";
+const VERSION = "0.3.2";
 const PKG = "@porkbunllc/cli";
 const UA = `porkbun-cli/${VERSION}`;
 
